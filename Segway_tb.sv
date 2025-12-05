@@ -75,7 +75,7 @@ initial begin
 	$display("TEST 1 PASSED: pwr_up correctly asserted after step_on");
   end
 
-  repeat (5000) @(posedge clk);
+  repeat (50) @(posedge clk);
   // should see pwr_up asserted 
   // rider should be detected on load cells
   // should see theta_platform start updating and right itself around 0 
@@ -84,7 +84,8 @@ initial begin
 
   /// rider_lean and theta_platform test /// 
 //   repeat (300000) @(posedge clk);  // wait a few hundred thousand clk cycles
-//   apply_rider_lean(16'sh0AAA, 5000); // lean forward for 5000 clk cycles
+	apply_rider_lean(16'hFFF); // lean forward for 350k clk cycles
+
   
   $stop();
 end
@@ -139,11 +140,13 @@ begin
 end
 endtask
 
-task apply_rider_lean(input signed [15:0] lean_value, input integer duration_cycles);
+task apply_rider_lean(input signed [15:0] lean_value);
 begin
+	repeat (350000) @(posedge clk);
 	rider_lean = lean_value;
-	repeat (duration_cycles) @(posedge clk);
+	repeat (1000000) @(posedge clk);
 	rider_lean = 16'h0000;
+	repeat (1000000) @(posedge clk);
 end
 endtask
 
@@ -199,16 +202,16 @@ begin
 end
 endtask
 
-task too_fast_test();
-begin
-	apply_rider_lean(16'sh7FFF, 5000); // lean forward hard for 5000 clk cycles
-	// piezo goes on
-	repeat (5000) @(posedge clk);
-	apply_rider_lean(16'sh0000, 5000); // back to upright
-	// piezo goes off
-	repeat (5000) @(posedge clk);
-end
-endtask
+// task too_fast_test();
+// begin
+// 	apply_rider_lean(16'sh7FFF, 5000); // lean forward hard for 5000 clk cycles
+// 	// piezo goes on
+// 	repeat (5000) @(posedge clk);
+// 	apply_rider_lean(16'sh0000, 5000); // back to upright
+// 	// piezo goes off
+// 	repeat (5000) @(posedge clk);
+// end
+// endtask
 
 /* BALANCE TESTS */
 task pwr_up_test();
@@ -236,16 +239,16 @@ begin
 end
 endtask
 
-task theta_response_test();
-begin
-	// check that lft_spd and rght_spd respond to rider_lean changes
-	apply_rider_lean(16'sh0AAA, 5000); // lean forward 
-	repeat (5000) @(posedge clk);
-	apply_rider_lean(16'shF556, 5000); // lean backward for 5000 clk cycles
-	repeat (5000) @(posedge clk);
-	// see that theta_platform responds accordingly
-end
-endtask
+// task theta_response_test();
+// begin
+// 	// check that lft_spd and rght_spd respond to rider_lean changes
+// 	apply_rider_lean(16'sh0AAA, 5000); // lean forward 
+// 	repeat (5000) @(posedge clk);
+// 	apply_rider_lean(16'shF556, 5000); // lean backward for 5000 clk cycles
+// 	repeat (5000) @(posedge clk);
+// 	// see that theta_platform responds accordingly
+// end
+// endtask
 
 /* STEERING TESTS */
 task omega_test();
