@@ -27,7 +27,7 @@ assign AZ_comp = AZ - AZ_OFFSET;
 assign ptch_acc_product = AZ_comp * $signed(327);
 assign ptch_acc = {{3{ptch_acc_product[25]}}, ptch_acc_product[25:13]};
 
-assign fusion_ptch_offset = (ptch_acc > ptch) ? 1024 : -1024;
+assign fusion_ptch_offset = (ptch_acc > ptch) ? 27'sd1024 : -27'sd1024;
 
 always_ff @(posedge clk or negedge rst_n) begin
     if (!rst_n)
