@@ -10,9 +10,10 @@ module piezo_drv(
 
 parameter fast_sim = 1;
 parameter CLK_FREQ = 50000000; // 50MHz
-parameter THREE_SEC_COUNT = (CLK_FREQ * 3);///64; // three seconds at 50MHz
+parameter THREE_SEC_COUNT = 150000000 - 1; //(CLK_FREQ * 3);///64; // three seconds at 50MHz
 
-logic [6:0] inc; 
+logic [6:0] inc;
+// assign inc = 7'd64; 
 
 logic [15:0] period;
 logic [15:0] half_period;
@@ -23,7 +24,7 @@ logic sec3expired;
 // in fast simulation mode, increment by 64 to speed up timing
 // otherwise increment by 1
 generate
-    if (fast_sim) begin
+    if (fast_sim == 1) begin
         assign inc = 7'd64;
     end else begin
         assign inc = 7'd1;
