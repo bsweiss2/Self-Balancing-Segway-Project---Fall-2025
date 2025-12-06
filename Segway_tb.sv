@@ -75,7 +75,7 @@ initial begin
 	$display("TEST 1 PASSED: pwr_up correctly asserted after step_on");
   end
 
-  repeat (50) @(posedge clk);
+  repeat (300000) @(posedge clk);
   // should see pwr_up asserted 
   // rider should be detected on load cells
   // should see theta_platform start updating and right itself around 0 
@@ -84,8 +84,30 @@ initial begin
 
   /// rider_lean and theta_platform test /// 
 //   repeat (300000) @(posedge clk);  // wait a few hundred thousand clk cycles
-	apply_rider_lean(16'hFFF); // lean forward for 350k clk cycles
 
+
+	apply_rider_lean(16'sh0FFF); // lean forward for 350k clk cycles
+
+	// step_off_test();
+	// if(iDUT.pwr_up !== 1) begin
+	// 	$display("TEST 1 FAILED: pwr_up not deasserted after only step_off");
+ 	//  end else begin
+	// 	$display("TEST 1 PASSED: pwr_up correctly  still asserted after step_off");
+  	// end
+	// send_byte(8'h53);
+	// repeat(5000) @(posedge clk);
+	// if(iDUT.pwr_up === 1) begin
+	// 	$display("TEST 1 FAILED: pwr_up not deasserted after step_off and S");
+ 	//  end else begin
+	// 	$display("TEST 1 PASSED: pwr_up correctly deasserted after step_off and S");
+  	// end
+
+	// assign fast_sim = 1;
+	// batt_low_test();
+
+	omega_test();
+
+	apply_rider_lean(-16'sh0FFF);
   
   $stop();
 end
@@ -128,8 +150,8 @@ endtask
 
 task step_on();
 begin
-	ld_cell_lft = 12'h210;
-	ld_cell_rght = 12'h210;
+	ld_cell_lft = 12'h400;
+	ld_cell_rght = 12'h400;
 end
 endtask
 
@@ -145,7 +167,7 @@ begin
 	repeat (350000) @(posedge clk);
 	rider_lean = lean_value;
 	repeat (1000000) @(posedge clk);
-	rider_lean = 16'h0000;
+	rider_lean = 16'sh0000;
 	repeat (1000000) @(posedge clk);
 end
 endtask
@@ -153,8 +175,8 @@ endtask
 /* OPERATIONAL TESTS */
 task step_on_test();
 begin
-	ld_cell_lft = 12'd300;
-	ld_cell_rght = 12'd300;
+	ld_cell_lft = 12'd400;
+	ld_cell_rght = 12'd400;
 	repeat (5000) @(posedge clk);
 	ld_cell_lft = 12'd0;
 	ld_cell_rght = 12'd0;
@@ -193,8 +215,10 @@ endtask
 
 task batt_low_test();
 begin
-	batt = 12'h700;			// below threshold
 	repeat (5000) @(posedge clk);
+	batt = 12'h700;			// below threshold
+	wait ((iDUT.iBUZZ.sec3expired === 1) || (iDUT.iBUZZ.rep_tmr === 28'h8f0d17f));
+	repeat (300000) @(posedge clk);
 	// piezo goes on
 	batt = 12'hFFF;			// back to normal
 	repeat (5000) @(posedge clk);
@@ -202,16 +226,16 @@ begin
 end
 endtask
 
-// task too_fast_test();
-// begin
-// 	apply_rider_lean(16'sh7FFF, 5000); // lean forward hard for 5000 clk cycles
-// 	// piezo goes on
-// 	repeat (5000) @(posedge clk);
-// 	apply_rider_lean(16'sh0000, 5000); // back to upright
-// 	// piezo goes off
-// 	repeat (5000) @(posedge clk);
-// end
-// endtask
+task too_fast_test();
+begin
+	apply_rider_lean(16'sh7FFF); // lean forward hard for 5000 clk cycles
+	// piezo goes on
+	repeat (5000) @(posedge clk);
+	apply_rider_lean(16'sh0000); // back to upright
+	// piezo goes off
+	repeat (5000) @(posedge clk);
+end
+endtask
 
 /* BALANCE TESTS */
 task pwr_up_test();
@@ -253,16 +277,25 @@ endtask
 /* STEERING TESTS */
 task omega_test();
 begin
+	wait(iDUT.iA2D.rr_count == 2'b10);
 	steerPot = 12'h000;		// center
-	repeat (5000) @(posedge clk);
+	repeat (50000) @(posedge clk);
+
+	wait(iDUT.iA2D.rr_count == 2'b10);
 	steerPot = 12'hFFF;		// full right
-	repeat (5000) @(posedge clk);
+	repeat (50000) @(posedge clk);
+
+	wait(iDUT.iA2D.rr_count == 2'b10);
 	steerPot = 12'h000;		// center
-	repeat (5000) @(posedge clk);
+	repeat (50000) @(posedge clk);
+
+	wait(iDUT.iA2D.rr_count == 2'b10);
 	steerPot = 12'h800;		// full left
-	repeat (5000) @(posedge clk);
+	repeat (50000) @(posedge clk);
+
+	wait(iDUT.iA2D.rr_count == 2'b10);
 	steerPot = 12'h000;		// center
-	repeat (5000) @(posedge clk);
+	repeat (50000) @(posedge clk);
 	// see that omega_lft and omega_rght change accordingly
 end
 endtask
