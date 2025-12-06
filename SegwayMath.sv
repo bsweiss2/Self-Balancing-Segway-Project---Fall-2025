@@ -87,9 +87,9 @@ assign rght_torque_comp = (rght_torque[12]) ? (rght_torque - MIN_DUTY) : (rght_t
 
 assign abs_rght_torque = (rght_torque[12]) ? -rght_torque : rght_torque;
 
-assign rght_second_mux = (abs_rght_torque < LOW_TORQUE_BAND) ? (rght_torque * $signed(GAIN_MULT)) : rght_torque_comp;
+assign rght_second_mux = (abs_rght_torque > LOW_TORQUE_BAND) ? rght_torque_comp : (rght_torque * $signed(GAIN_MULT));
 
-assign rght_shaped = (pwr_up) ? rght_second_mux : 13'sh0000;
+assign rght_shaped = (pwr_up) ? rght_second_mux : 13'h0000;
 
 //generation of the too fast signal 
 
