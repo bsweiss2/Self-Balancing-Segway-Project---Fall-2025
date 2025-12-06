@@ -47,7 +47,7 @@ always_comb begin
             pwr_up = 1'b0;
             if(rx_rdy && rx_data[7:0] == 8'h47) begin
                 pwr_up = 1'b1;
-                //clr_rx_rdy = 1'b1;
+                clr_rx_rdy = 1'b1;
                 nxt_state = CONNECTED;
             end
         end
@@ -57,7 +57,7 @@ always_comb begin
         CONNECTED: begin
             pwr_up = 1'b1;
 
-            if(rider_off) begin
+            if(rider_off && rx_rdy && (rx_data[7:0] == 8'h53)) begin
                 nxt_state = IDLE;
             end else if (rx_rdy && (rx_data[7:0] == 8'h53) && !rider_off) begin
                 clr_rx_rdy = 1'b1;
