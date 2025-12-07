@@ -52,43 +52,51 @@ UART_tx iTX(.clk(clk),.rst_n(RST_n),.TX(RX_TX),.trmt(send_cmd),.tx_data(cmd),.tx
 rst_synch iRST(.clk(clk),.RST_n(RST_n),.rst_n(rst_n));
 
 initial begin
-  
-  /// Your magic goes here ///
 
   /// Initialize signals ///
   initialize();
 
-  /// TEST 1: basic step on test ///
-  send_byte(8'h47);				// ASCII 'G'
+  /*TEST 1: Send a basic G. Segway should turn on.*/
+  send_byte(8'h47);
   @(negedge clk);
   @(negedge clk);
 
   repeat (20) @(posedge clk);
 
+  fork
+  begin
+    repeat (200000) @(posedge clk);
+    if(iDUT.pwr_up !== 1) begin
+      $display("TEST 1 FAILED: pwr_up not asserted after G sent");
+    end else begin
+      $display("TEST 1 PASSED: pwr_up correctly asserted after G sent");
+    end
+  end
+  begin
+    repeat (300000) @(posedge clk);
+  end
+join
+
+// now when the rider steps on, you should see theta_platform start updating and right itself around 0
+
   step_on();
 
-  repeat (200000) @(posedge clk); //TA: use a fork join 
+  repeat (5000) @(posedge clk);
 
-  if(iDUT.pwr_up !== 1) begin
-	$display("TEST 1 FAILED: pwr_up not asserted after step_on");
-  end else begin
-	$display("TEST 1 PASSED: pwr_up correctly asserted after step_on");
-  end
+/* TEST 2: Apply rider lean forward */
+// self check on waveform >> should expect theta platform to be disturbed but soon converge and make its way back to zero
+apply_rider_lean(16'sh0FFF);
 
-  repeat (300000) @(posedge clk);
-  // should see pwr_up asserted 
-  // rider should be detected on load cells
-  // should see theta_platform start updating and right itself around 0 
+// after this i have to re initialize settings in order to run the omega test
 
-  /// 
-
-  /// rider_lean and theta_platform test /// 
-//   repeat (300000) @(posedge clk);  // wait a few hundred thousand clk cycles
+/*TEST 3: Check omega*/
+	//ega_test();
 
 
-	apply_rider_lean(16'sh0FFF); // lean forward for 350k clk cycles
 
-	// step_off_test();
+	 step_off_test();
+	 send_byte(8'h53);
+	 repeat(5000) @(posedge clk);
 	// if(iDUT.pwr_up !== 1) begin
 	// 	$display("TEST 1 FAILED: pwr_up not deasserted after only step_off");
  	//  end else begin
@@ -105,9 +113,25 @@ initial begin
 	// assign fast_sim = 1;
 	// batt_low_test();
 
-	omega_test();
 
-	apply_rider_lean(-16'sh0FFF);
+
+	//ply_rider_lean(-16'sh0FFF);
+
+	// set left and right speed to test if too_fast is asserted
+	force iDUT.lft_spd = 12'sd1800; // positive value above too_fast threshold
+	force iDUT.rght_spd = 12'sd1800;
+	repeat (10) @(posedge clk); // allow force to propagate
+	$display("DBG1: after force lft_spd=%0d rght_spd=%0d too_fast=%0b @ %0t", iDUT.lft_spd, iDUT.rght_spd, iDUT.too_fast, $time);
+	repeat (1000) @(posedge clk); // wait a bit for combinational settle/any downstream logic
+	$display("DBG2: settled  lft_spd=%0d rght_spd=%0d too_fast=%0b @ %0t", iDUT.lft_spd, iDUT.rght_spd, iDUT.too_fast, $time);
+	repeat (100) @(posedge clk);
+	release iDUT.lft_spd;
+	release iDUT.rght_spd;
+	if(iDUT.too_fast !== 1) begin
+		$display("TEST 4 FAILED: too_fast not asserted after high speed");
+	 end else begin
+		$display("TEST 4 PASSED: too_fast correctly asserted after high speed");
+	 end
   
   $stop();
 end
@@ -274,7 +298,6 @@ endtask
 // end
 // endtask
 
-/* STEERING TESTS */
 task omega_test();
 begin
 	wait(iDUT.iA2D.rr_count == 2'b10);
