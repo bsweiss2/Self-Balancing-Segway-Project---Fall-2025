@@ -1,3 +1,6 @@
+`include "tb_tasks.sv"
+import tb_tasks::*;
+
 module Segway_tb();
 			
 //// Interconnects to DUT/support defined as type wire /////
@@ -19,6 +22,9 @@ reg OVR_I_lft, OVR_I_rght;
 
 ///// Internal registers for testing purposes??? /////////
 reg fast_sim;
+
+always
+  #10 clk = ~clk;
 
 ////////////////////////////////////////////////////////////////
 // Instantiate Physical Model of Segway with Inertial sensor //
@@ -53,19 +59,16 @@ rst_synch iRST(.clk(clk),.RST_n(RST_n),.rst_n(rst_n));
 
 initial begin
 
-  // ============================================================
+// ============================================================
 // Initialize Signals
 // ============================================================
 initialize();
-
 
 // ============================================================
 // TEST 1 — Basic G Command → Segway Should Power Up
 // ============================================================
 send_byte(8'h47);         // send 'G'
-@(negedge clk);
-@(negedge clk);
-repeat (20) @(posedge clk);
+repeat(2) @(negedge clk);
 
 repeat (200000) @(posedge clk);
 
@@ -78,16 +81,15 @@ else
 // ============================================================
 // TEST 2 — Rider Steps On + Lean Forward (waveform-only behavior)
 // ============================================================
-step_on();
+step_on(ld_cell_lft, ld_cell_rght);
 repeat (5000) @(posedge clk);
 
 // Expect theta_platform to move then converge back to 0
-apply_rider_lean(16'sh0FFF);   // forward lean pulse
+apply_rider_lean(clk, 16'sh0FFF, rider_lean);   // forward lean pulse
 
 // Expect theta_platform to move then converge back to 0 in the opposite formation of above
 repeat (500000) @(posedge clk);
-apply_rider_lean(16'shF000);   // backward lean pulse
-
+apply_rider_lean(clk, 16'shF000, rider_lean);   // backward lean pulse
 
 
 // ============================================================
@@ -95,7 +97,7 @@ apply_rider_lean(16'shF000);   // backward lean pulse
 // ============================================================
 $display("\n------------ TEST 3: Battery Low Piezo Test ------------");
 
-step_on();
+step_on(ld_cell_lft, ld_cell_rght);
 batt = 12'h100;    // force low battery
 $display("Battery dropped to low level.");
 
@@ -116,9 +118,9 @@ if (iDUT.batt_low !== 0)
 
 
 // ============================================================
-// TEST 7 — Too-Fast Limit Check
+// TEST 4 — Too-Fast Limit Check
 // ============================================================
-$display("\n------------ TEST 7: Too-Fast Limit Test ------------");
+$display("\n------------ TEST 4: Too-Fast Limit Test ------------");
 
 force iDUT.iBAL.iSegwayMath.lft_spd  = 12'd1800;
 force iDUT.iBAL.iSegwayMath.rght_spd = 12'd1800;
@@ -126,25 +128,26 @@ force iDUT.iBAL.iSegwayMath.rght_spd = 12'd1800;
 repeat (5000) @(posedge clk);
 
 if (iDUT.too_fast !== 1)
-    $display("TEST 7 FAILED: too_fast did not assert");
+    $display("TEST 4 FAILED: too_fast did not assert");
 else
-    $display("TEST 7 PASSED: too_fast asserted");
+    $display("TEST 4 PASSED: too_fast asserted");
 
 release iDUT.iBAL.iSegwayMath.lft_spd;
 release iDUT.iBAL.iSegwayMath.rght_spd;
 
 repeat (5000) @(posedge clk);
 
+
 // ============================================================
-// TEST 8 — Steering Behavior Test (OMEGA) — ZERO MEMORY VERSION
+// TEST 5 — Steering Behavior Test (OMEGA)
 // ============================================================
-$display("\n------------ TEST 8: Steering Behavior Test (OMEGA) ------------");
+$display("\n------------ TEST 5: Steering Behavior Test (OMEGA) ------------");
 
 // Provide forward motion
+step_on(ld_cell_lft, ld_cell_rght);
 rider_lean = 16'sh0400;
 repeat (200000) @(posedge clk);
 
-step_on();
 wait (iDUT.iSTR.en_steer);
 $display("Steering enabled.");
 
@@ -155,6 +158,8 @@ steerPot = 12'h000;
 iPHYS.omega_lft  = 0;
 iPHYS.omega_rght = 0;
 
+
+
 // -------- FULL RIGHT --------
 wait(iDUT.iA2D.rr_count == 2'b10);
 steerPot = 12'hFFF;
@@ -163,14 +168,19 @@ repeat (100000) @(posedge clk);
 $display("RIGHT: omega_lft=%0d  omega_rght=%0d",
          iPHYS.omega_lft, iPHYS.omega_rght);
 
-// Expected physics (NO STORED VALUES):
-//   left wheel should be MORE POSITIVE than right wheel
-//   right wheel should be LESS POSITIVE (or more negative)
+// Expecting the omega_rght to be less than omega_lft when you are turning rght because rght wheel goes backwards and lft goes forwards
+//   left > right
 if (iPHYS.omega_lft > iPHYS.omega_rght)
     $display("RIGHT OK");
 else
     $display("RIGHT FAILED");
 
+
+ steerPot = 12'h000;
+iPHYS.omega_lft  = 0;
+iPHYS.omega_rght = 0;
+
+repeat (200000) @(posedge clk);
 
 // -------- FULL LEFT --------
 wait(iDUT.iA2D.rr_count == 2'b10);
@@ -180,19 +190,19 @@ repeat (120000) @(posedge clk);
 $display("LEFT: omega_lft=%0d  omega_rght=%0d",
          iPHYS.omega_lft, iPHYS.omega_rght);
 
-// Expected physics (NO STORED VALUES):
-//   steering direction produces SAME ordering:
-//   left > right
-if (iPHYS.omega_lft > iPHYS.omega_rght)
+// Expecting the omega_lft to be less than omega_rght when you are turning left because lft wheel goes backwards and rght goes forwards
+//   left < right
+
+if (iPHYS.omega_lft < iPHYS.omega_rght)
     $display("LEFT OK");
 else
     $display("LEFT FAILED");
 
-$display("------------ END TEST 8 -------------------------------");
+$display("------------ END TEST 5 -------------------------------");
 
 
 // ============================================================
-// TEST 9— Step-Off Should NOT Power Down
+// TEST 6— Step-Off Should NOT Power Down
 // ============================================================
 step_off_test();
 repeat (5000) @(posedge clk);
@@ -204,9 +214,10 @@ else
 
 
 // ============================================================
-// TEST 10 — Step-Off + 'S' Command SHOULD Power Down
+// TEST 7 — Step-Off + 'S' Command SHOULD Power Down
 // ============================================================
 send_byte(8'h53);   // send 'S'
+wait (cmd_sent == 1);
 repeat (5000) @(posedge clk);
 
 if (iDUT.pwr_up === 0)
@@ -219,11 +230,8 @@ else
 // END TESTBENCH
 // ============================================================
 $stop();
+
 end
-
-
-always
-  #10 clk = ~clk;
 
 task initialize();
 begin
@@ -258,59 +266,10 @@ begin
 end
 endtask
 
-task step_on();
-begin
-	ld_cell_lft = 12'h400;
-	ld_cell_rght = 12'h400;
-end
-endtask
-
-task step_off();
-begin
-	ld_cell_lft = 12'd0;
-	ld_cell_rght = 12'd0;
-end
-endtask
-
-task apply_rider_lean(input signed [15:0] lean_value);
-begin
-	repeat (350000) @(posedge clk);
-	rider_lean = lean_value;
-	repeat (1000000) @(posedge clk);
-	rider_lean = 16'sh0000;
-	repeat (1000000) @(posedge clk);
-end
-endtask
-
-/* OPERATIONAL TESTS */
-task step_on_test();
-begin
-	ld_cell_lft = 12'd400;
-	ld_cell_rght = 12'd400;
-	repeat (5000) @(posedge clk);
-	ld_cell_lft = 12'd0;
-	ld_cell_rght = 12'd0;
-	repeat (5000) @(posedge clk);
-	// PWM_lft or PWM_rght start toggling
-	// Theta begins updating
-end
-endtask
-
-// task wt_near_threshold_test();
-// begin
-// 	// ensure sum_gt_min and sum_lt_min work with small fluctuations
-// 	ld_cell_lft = MIN_RIDER_WT - WT_HYSTERESIS;
-// 	ld_cell_rght = 10'd0;
-// 	repeat (5000) @(posedge clk);  // check steering doesn't enable
-// 	ld_cell_lft = MIN_RIDER_WT + WT_HYSTERESIS;
-// 	repeat (5000) @(posedge clk);
-// end
-// endtask
 
 task step_off_test();
 begin
-	ld_cell_lft = 12'd300;
-	ld_cell_rght = 12'd300;
+	step_on(ld_cell_lft, ld_cell_rght);
 	repeat (5000) @(posedge clk);
 	ld_cell_lft = 12'd0;
 	// segway stays on
@@ -338,10 +297,10 @@ endtask
 
 task too_fast_test();
 begin
-	apply_rider_lean(16'sh7FFF); // lean forward hard for 5000 clk cycles
+	apply_rider_lean(clk, 16'sh7FFF, rider_lean); // lean forward hard for 5000 clk cycles
 	// piezo goes on
 	repeat (5000) @(posedge clk);
-	apply_rider_lean(16'sh0000); // back to upright
+	apply_rider_lean(clk, 16'sh0000, rider_lean); // back to upright
 	// piezo goes off
 	repeat (5000) @(posedge clk);
 end
@@ -373,17 +332,6 @@ begin
 end
 endtask
 
-// task theta_response_test();
-// begin
-// 	// check that lft_spd and rght_spd respond to rider_lean changes
-// 	apply_rider_lean(16'sh0AAA, 5000); // lean forward 
-// 	repeat (5000) @(posedge clk);
-// 	apply_rider_lean(16'shF556, 5000); // lean backward for 5000 clk cycles
-// 	repeat (5000) @(posedge clk);
-// 	// see that theta_platform responds accordingly
-// end
-// endtask
-
 task omega_test();
 begin
 	wait(iDUT.iA2D.rr_count == 2'b10);
@@ -408,23 +356,5 @@ begin
 	// see that omega_lft and omega_rght change accordingly
 end
 endtask
-
-/* 
- * operational:
- * step_on
- * no step_off until rider_off
- * batt_low -> piezo goes off 
- * too_fast -> piezo goes off
- *
- * balance
- * pwr_up
- * ptch changes 
- * theta_platform changes and rights itself
- *
- * steering
- * en_steer changes
- * omega_lft and omega_rght change are differentiated
- * steer_pot changes
- */
 
 endmodule	
