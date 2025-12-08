@@ -1,0 +1,96 @@
+# Read in Veriog Files
+read_file -format sverilog {./A2D_Intf.sv\
+                            ./ADC128S_FC.sv\
+                            ./auth_blk.sv\
+                            ./balance_cntrl.sv\
+                            ./inert_intf.sv\
+                            ./mtr_drv.sv\
+                            ./PB_release.sv\
+                            ./PID.sv\
+                            ./inertial_integrator.sv\
+                            ./piezo_drv.sv\
+                            ./PWM11.sv\
+                            ./rst_synch.sv\
+                            ./Segway.sv\
+                            ./SegwayMath.sv\
+                            ./SegwayModel.sv\
+                            ./SPI_ADC128S.sv\
+                            ./SPI_mnrch.sv\
+                            ./steer_en.sv\
+                            ./steer_en_SM.sv\
+                            ./UART_rx.sv\
+                            ./UART_tx.sv}
+
+
+# Set Current Design to top level
+current_design Segway
+
+# Set max area
+#set_max_area 10000
+
+# Elaborate and link
+link
+
+# Constrain and assign clock
+create_clock -name "clk" -period 3 -waveform {0 1} {clk}
+set_dont_touch_network [find port clk]
+
+# Set input delay
+set prim_inputs [remove_from_collection [all_inputs] [find port clk]]
+set_input_delay -clock clk 0.25 $prim_inputs
+
+# Set outuput delay
+set_output_delay -clock clk 0.35 [all_outputs]
+
+# Set drive strength of inputs
+set_driving_cell -lib_cell NAND2X2_RVT -library saed32rvt_tt0p85v25c $prim_inputs
+
+# Set output load
+set_load 50 [all_outputs]
+
+# Set wire load model
+set_wire_load_model -name 16000 -library saed32rvt_tt0p85v25c
+
+# Set max transition time
+set_max_transition 0.1 [current_design]
+
+# Set clock uncertainty
+set_clock_uncertainty 0.15 clk
+
+
+# Compile the Design
+compile -map_effort medium
+
+# Write out timing report
+report_timing -delay min > timing_0.rpt
+
+# Write out area report
+report_area > area_0.rpt
+
+
+set_multicycle_path 2 -setup -from [find pin iNEMO/ptch_*_reg*/CLK]
+set_multicycle_path 2 -setup -from [find pin iNEMO/AZ*_reg*/CLK]
+set_multicycle_path 2 -hold -from [find pin iNEMO/ptch_*_reg*/CLK]
+set_multicycle_path 2 -hold -from [find pin iNEMO/AZ*_reg*/CLK]
+
+
+# Smash Design Hierarchy
+ungroup -all
+
+
+# Compile the Design
+compile -map_effort high -area_effort high -incremental
+
+
+# Write out resulting gate level netlist
+write -format verilog Segway -output Segway.vg
+
+# Write out timing report
+report_timing -delay min > timing_1.rpt
+
+# Write out area report
+report_area > area_1.rpt
+
+report_timing -max_paths 5 -delay max > worst_paths.rpt
+
+
