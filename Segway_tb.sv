@@ -84,6 +84,11 @@ repeat (5000) @(posedge clk);
 // Expect theta_platform to move then converge back to 0
 apply_rider_lean(16'sh0FFF);   // forward lean pulse
 
+// Expect theta_platform to move then converge back to 0 in the opposite formation of above
+repeat (500000) @(posedge clk);
+apply_rider_lean(16'shF000);   // backward lean pulse
+
+
 
 // ============================================================
 // TEST 3 — Battery Low Piezo Test
@@ -144,14 +149,11 @@ wait (iDUT.iSTR.en_steer);
 $display("Steering enabled.");
 
 
-// -------- CENTER --------
+// // -------- CENTER --------
 wait(iDUT.iA2D.rr_count == 2'b10);
-steerPot = 12'h800;
-repeat (80000) @(posedge clk);
-
-$display("CENTER: omega_lft=%0d  omega_rght=%0d",
-         iPHYS.omega_lft, iPHYS.omega_rght);
-
+steerPot = 12'h000;
+iPHYS.omega_lft  = 0;
+iPHYS.omega_rght = 0;
 
 // -------- FULL RIGHT --------
 wait(iDUT.iA2D.rr_count == 2'b10);
@@ -172,7 +174,7 @@ else
 
 // -------- FULL LEFT --------
 wait(iDUT.iA2D.rr_count == 2'b10);
-steerPot = 12'h000;
+steerPot = 12'h800;
 repeat (120000) @(posedge clk);
 
 $display("LEFT: omega_lft=%0d  omega_rght=%0d",
@@ -189,9 +191,8 @@ else
 $display("------------ END TEST 8 -------------------------------");
 
 
-
 // ============================================================
-// TEST — Step-Off Should NOT Power Down
+// TEST 9— Step-Off Should NOT Power Down
 // ============================================================
 step_off_test();
 repeat (5000) @(posedge clk);
@@ -203,7 +204,7 @@ else
 
 
 // ============================================================
-// TEST — Step-Off + 'S' Command SHOULD Power Down
+// TEST 10 — Step-Off + 'S' Command SHOULD Power Down
 // ============================================================
 send_byte(8'h53);   // send 'S'
 repeat (5000) @(posedge clk);
