@@ -1,196 +1,36 @@
 package tb_tasks;
-//// Interconnects to DUT/support defined as type wire /////
-wire SS_n,SCLK,MOSI,MISO,INT;				// to inertial sensor
-wire A2D_SS_n,A2D_SCLK,A2D_MOSI,A2D_MISO;	// to A2D converter
-wire RX_TX;
-wire PWM1_rght, PWM2_rght, PWM1_lft, PWM2_lft;
-wire piezo,piezo_n;
-wire cmd_sent;
-wire rst_n;					// synchronized global reset
 
-////// Stimulus is declared as type reg ///////
-reg clk, RST_n;
-reg [7:0] cmd;				// command host is sending to DUT
-reg send_cmd;				// asserted to initiate sending of command
-reg signed [15:0] rider_lean;
-reg [11:0] ld_cell_lft, ld_cell_rght,steerPot,batt;	// A2D values
-reg OVR_I_lft, OVR_I_rght;
+    // ============================================================
+    // step_on()
+    // ============================================================
+    task automatic step_on(
+        ref logic [11:0] ld_cell_lft,
+        ref logic [11:0] ld_cell_rght
+    );
+    begin
+        ld_cell_lft  = 12'h400;
+        ld_cell_rght = 12'h400;
+    end
+    endtask
 
-///// Internal registers for testing purposes??? /////////
-reg fast_sim;
 
-task initialize();
-begin
-  fast_sim = 1;
-  clk = 0;
-  RST_n = 1;
-  send_cmd = 0;
-  cmd = 8'h00;
-  rider_lean = 16'h0000;
-  ld_cell_lft = 12'h000;
-  ld_cell_rght = 12'h000;
-  steerPot = 12'h000;
-  batt = 12'hFFF;			// full battery
-  OVR_I_lft = 0;
-  OVR_I_rght = 0;
-  repeat (5) @(posedge clk);
-  RST_n = 0;				// assert reset
-  repeat (5) @(posedge clk);
-  RST_n = 1;				// deassert reset
-  repeat (20) @(posedge clk);
-end
-endtask
+    // ============================================================
+    // apply_rider_lean()
+    // ============================================================
+    task automatic apply_rider_lean(
+        ref  logic clk,
+        input  signed [15:0] lean_value,
+		ref logic signed [15:0] rider_lean
+    );
+    begin
+        repeat (350000) @(posedge clk);
+        rider_lean = lean_value;
 
-task send_byte(input [7:0] b);
-begin
-    cmd = b;
-    send_cmd = 1;
-    @(posedge clk);
-    send_cmd = 0;
-    @(posedge cmd_sent);
-end
-endtask
+        repeat (1000000) @(posedge clk);
+        rider_lean = 16'sh0000;
 
-task apply_rider_lean(input signed [15:0] lean_value, input integer duration_cycles);
-begin
-	rider_lean = lean_value;
-	repeat (duration_cycles) @(posedge clk);
-	rider_lean = 16'h0000;
-end
-endtask
+        repeat (1000000) @(posedge clk);
+    end
+    endtask
 
-/* OPERATIONAL TESTS */
-task step_on_test();
-begin
-	ld_cell_lft = 12'd300;
-	ld_cell_rght = 12'd300;
-	repeat (5000) @(posedge clk);
-	ld_cell_lft = 12'd0;
-	ld_cell_rght = 12'd0;
-	repeat (5000) @(posedge clk);
-	// PWM_lft or PWM_rght start toggling
-	// Theta begins updating
-end
-endtask
-
-task wt_near_threshold_test();
-begin
-	// ensure sum_gt_min and sum_lt_min work with small fluctuations
-	ld_cell_lft = MIN_RIDER_WT - WT_HYSTERESIS;
-	ld_cell_rght = 10'd0;
-	repeat (5000) @(posedge clk);  // check steering doesn't enable
-	ld_cell_lft = MIN_RIDER_WT + WT_HYSTERESIS;
-	repeat (5000) @(posedge clk);
-end
-endtask
-
-task step_off_test();
-begin
-	ld_cell_lft = 12'd300;
-	ld_cell_rght = 12'd300;
-	repeat (5000) @(posedge clk);
-	ld_cell_lft = 12'd0;
-	// segway stays on
-	repeat (5000) @(posedge clk);
-	ld_cell_rght = 12'd0;
-	// PWM shuts off
-	// Motors go idle
-	// State = STOP or OFF
-	repeat (5000) @(posedge clk);
-end
-endtask
-
-task batt_low_test();
-begin
-	batt = 12'h700;			// below threshold
-	repeat (5000) @(posedge clk);
-	// piezo goes on
-	batt = 12'hFFF;			// back to normal
-	repeat (5000) @(posedge clk);
-	// piezo goes off
-end
-endtask
-
-task too_fast_test();
-begin
-	apply_rider_lean(16'sh7FFF, 5000); // lean forward hard for 5000 clk cycles
-	// piezo goes on
-	repeat (5000) @(posedge clk);
-	apply_rider_lean(16'sh0000, 5000); // back to upright
-	// piezo goes off
-	repeat (5000) @(posedge clk);
-end
-endtask
-
-/* BALANCE TESTS */
-task pwr_up_test();
-begin
-	// set pwr_up = 0
-	send_byte(8'h00);		// command to power down
-	repeat (5000) @(posedge clk);
-	// set pwr_up = 1
-	send_byte(8'h01);		// command to power up
-	repeat (5000) @(posedge clk);
-	// see that theta_platform starts updating
-end
-endtask
-
-task PID_scaling_test();
-begin
-	// set different PID scaling values via commands
-	send_byte(8'h10);		// command to set scaling to 1x
-	repeat (5000) @(posedge clk);
-	send_byte(8'h20);		// command to set scaling to 2x
-	repeat (5000) @(posedge clk);
-	send_byte(8'h40);		// command to set scaling to 4x
-	repeat (5000) @(posedge clk);
-	// see that theta_platform corrects at different rates
-end
-endtask
-
-task theta_response_test();
-begin
-	// check that lft_spd and rght_spd respond to rider_lean changes
-	apply_rider_lean(16'sh0AAA, 5000); // lean forward 
-	repeat (5000) @(posedge clk);
-	apply_rider_lean(16'shF556, 5000); // lean backward for 5000 clk cycles
-	repeat (5000) @(posedge clk);
-	// see that theta_platform responds accordingly
-end
-endtask
-
-/* STEERING TESTS */
-task omega_test();
-begin
-	steerPot = 12'h000;		// center
-	repeat (5000) @(posedge clk);
-	steerPot = 12'hFFF;		// full right
-	repeat (5000) @(posedge clk);
-	steerPot = 12'h000;		// center
-	repeat (5000) @(posedge clk);
-	steerPot = 12'h800;		// full left
-	repeat (5000) @(posedge clk);
-	steerPot = 12'h000;		// center
-	repeat (5000) @(posedge clk);
-	// see that omega_lft and omega_rght change accordingly
-end
-endtask
-
-/* 
- * operational:
- * step_on
- * no step_off until rider_off
- * batt_low -> piezo goes off 
- * too_fast -> piezo goes off
- *
- * balance
- * pwr_up
- * ptch changes 
- * theta_platform changes and rights itself
- *
- * steering
- * en_steer changes
- * omega_lft and omega_rght change are differentiated
- * steer_pot changes
- */
-endpackage :tb_tasks
+endpackage : tb_tasks
