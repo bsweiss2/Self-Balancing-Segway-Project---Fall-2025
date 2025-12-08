@@ -32,7 +32,7 @@ module SPI_mnrch (
     logic [15:0] shft_reg;
 
 // SCLK generation: divide clk by 16, idle high
-    always_ff @(posedge clk or negedge rst_n) begin
+    always_ff @(posedge clk) begin
         if (ld_SCLK)
             SCLK_div <= 4'b1011;      // reload/high
         else
@@ -45,7 +45,7 @@ module SPI_mnrch (
     assign shft_im = (SCLK_div == 4'b1111); // just before sclk falling edge
 
 // Bit counter: reset at init and increment when we shift a bit
-    always_ff @(posedge clk or negedge rst_n) begin
+    always_ff @(posedge clk) begin
         if (init)
             bit_cntr <= 4'b0000;
         else if (shft)
