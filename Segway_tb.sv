@@ -53,88 +53,173 @@ rst_synch iRST(.clk(clk),.RST_n(RST_n),.rst_n(rst_n));
 
 initial begin
 
-  /// Initialize signals ///
-  initialize();
-
-  /*TEST 1: Send a basic G. Segway should turn on.*/
-  send_byte(8'h47);
-  @(negedge clk);
-  @(negedge clk);
-
-  repeat (20) @(posedge clk);
-
-  fork
-  begin
-    repeat (200000) @(posedge clk);
-    if(iDUT.pwr_up !== 1) begin
-      $display("TEST 1 FAILED: pwr_up not asserted after G sent");
-    end else begin
-      $display("TEST 1 PASSED: pwr_up correctly asserted after G sent");
-    end
-  end
-  begin
-    repeat (300000) @(posedge clk);
-  end
-join
-
-// now when the rider steps on, you should see theta_platform start updating and right itself around 0
-
-  step_on();
-
-  repeat (5000) @(posedge clk);
-
-/* TEST 2: Apply rider lean forward */
-// self check on waveform >> should expect theta platform to be disturbed but soon converge and make its way back to zero
-apply_rider_lean(16'sh0FFF);
-
-// after this i have to re initialize settings in order to run the omega test
-
-/*TEST 3: Check omega*/
-	//ega_test();
+  // ============================================================
+// Initialize Signals
+// ============================================================
+initialize();
 
 
+// ============================================================
+// TEST 1 — Basic G Command → Segway Should Power Up
+// ============================================================
+send_byte(8'h47);         // send 'G'
+@(negedge clk);
+@(negedge clk);
+repeat (20) @(posedge clk);
 
-	 step_off_test();
-	 send_byte(8'h53);
-	 repeat(5000) @(posedge clk);
-	// if(iDUT.pwr_up !== 1) begin
-	// 	$display("TEST 1 FAILED: pwr_up not deasserted after only step_off");
- 	//  end else begin
-	// 	$display("TEST 1 PASSED: pwr_up correctly  still asserted after step_off");
-  	// end
-	// send_byte(8'h53);
-	// repeat(5000) @(posedge clk);
-	// if(iDUT.pwr_up === 1) begin
-	// 	$display("TEST 1 FAILED: pwr_up not deasserted after step_off and S");
- 	//  end else begin
-	// 	$display("TEST 1 PASSED: pwr_up correctly deasserted after step_off and S");
-  	// end
+repeat (200000) @(posedge clk);
 
-	// assign fast_sim = 1;
-	// batt_low_test();
+if (iDUT.pwr_up !== 1)
+    $display("TEST 1 FAILED: pwr_up not asserted after G sent");
+else
+    $display("TEST 1 PASSED: pwr_up correctly asserted after G sent");
 
 
+// ============================================================
+// TEST 2 — Rider Steps On + Lean Forward (waveform-only behavior)
+// ============================================================
+step_on();
+repeat (5000) @(posedge clk);
 
-	//ply_rider_lean(-16'sh0FFF);
+// Expect theta_platform to move then converge back to 0
+apply_rider_lean(16'sh0FFF);   // forward lean pulse
 
-	// set left and right speed to test if too_fast is asserted
-	force iDUT.lft_spd = 12'sd1800; // positive value above too_fast threshold
-	force iDUT.rght_spd = 12'sd1800;
-	repeat (10) @(posedge clk); // allow force to propagate
-	$display("DBG1: after force lft_spd=%0d rght_spd=%0d too_fast=%0b @ %0t", iDUT.lft_spd, iDUT.rght_spd, iDUT.too_fast, $time);
-	repeat (1000) @(posedge clk); // wait a bit for combinational settle/any downstream logic
-	$display("DBG2: settled  lft_spd=%0d rght_spd=%0d too_fast=%0b @ %0t", iDUT.lft_spd, iDUT.rght_spd, iDUT.too_fast, $time);
-	repeat (100) @(posedge clk);
-	release iDUT.lft_spd;
-	release iDUT.rght_spd;
-	if(iDUT.too_fast !== 1) begin
-		$display("TEST 4 FAILED: too_fast not asserted after high speed");
-	 end else begin
-		$display("TEST 4 PASSED: too_fast correctly asserted after high speed");
-	 end
-  
-  $stop();
+
+// ============================================================
+// TEST 3 — Battery Low Piezo Test
+// ============================================================
+$display("\n------------ TEST 3: Battery Low Piezo Test ------------");
+
+step_on();
+batt = 12'h100;    // force low battery
+$display("Battery dropped to low level.");
+
+repeat (200000) @(posedge clk);
+
+if (iDUT.batt_low !== 1)
+    $display("TEST 3 FAILED: batt_low never asserted inside DUT.");
+else
+    $display("TEST 3 PASSED: batt_low correctly asserted inside DUT.");
+
+
+// Restore battery before next test
+batt = 12'hFFF;
+repeat (300000) @(posedge clk);
+
+if (iDUT.batt_low !== 0)
+    $display("WARNING: batt_low did not clear before too_fast test");
+
+
+// ============================================================
+// TEST 7 — Too-Fast Limit Check
+// ============================================================
+$display("\n------------ TEST 7: Too-Fast Limit Test ------------");
+
+force iDUT.iBAL.iSegwayMath.lft_spd  = 12'd1800;
+force iDUT.iBAL.iSegwayMath.rght_spd = 12'd1800;
+
+repeat (5000) @(posedge clk);
+
+if (iDUT.too_fast !== 1)
+    $display("TEST 7 FAILED: too_fast did not assert");
+else
+    $display("TEST 7 PASSED: too_fast asserted");
+
+release iDUT.iBAL.iSegwayMath.lft_spd;
+release iDUT.iBAL.iSegwayMath.rght_spd;
+
+repeat (5000) @(posedge clk);
+
+// ============================================================
+// TEST 8 — Steering Behavior Test (OMEGA) — ZERO MEMORY VERSION
+// ============================================================
+$display("\n------------ TEST 8: Steering Behavior Test (OMEGA) ------------");
+
+// Provide forward motion
+rider_lean = 16'sh0400;
+repeat (200000) @(posedge clk);
+
+step_on();
+wait (iDUT.iSTR.en_steer);
+$display("Steering enabled.");
+
+
+// -------- CENTER --------
+wait(iDUT.iA2D.rr_count == 2'b10);
+steerPot = 12'h800;
+repeat (80000) @(posedge clk);
+
+$display("CENTER: omega_lft=%0d  omega_rght=%0d",
+         iPHYS.omega_lft, iPHYS.omega_rght);
+
+
+// -------- FULL RIGHT --------
+wait(iDUT.iA2D.rr_count == 2'b10);
+steerPot = 12'hFFF;
+repeat (100000) @(posedge clk);
+
+$display("RIGHT: omega_lft=%0d  omega_rght=%0d",
+         iPHYS.omega_lft, iPHYS.omega_rght);
+
+// Expected physics (NO STORED VALUES):
+//   left wheel should be MORE POSITIVE than right wheel
+//   right wheel should be LESS POSITIVE (or more negative)
+if (iPHYS.omega_lft > iPHYS.omega_rght)
+    $display("RIGHT OK");
+else
+    $display("RIGHT FAILED");
+
+
+// -------- FULL LEFT --------
+wait(iDUT.iA2D.rr_count == 2'b10);
+steerPot = 12'h000;
+repeat (120000) @(posedge clk);
+
+$display("LEFT: omega_lft=%0d  omega_rght=%0d",
+         iPHYS.omega_lft, iPHYS.omega_rght);
+
+// Expected physics (NO STORED VALUES):
+//   steering direction produces SAME ordering:
+//   left > right
+if (iPHYS.omega_lft > iPHYS.omega_rght)
+    $display("LEFT OK");
+else
+    $display("LEFT FAILED");
+
+$display("------------ END TEST 8 -------------------------------");
+
+
+
+// ============================================================
+// TEST — Step-Off Should NOT Power Down
+// ============================================================
+step_off_test();
+repeat (5000) @(posedge clk);
+
+if (iDUT.pwr_up === 1)
+    $display("STEP-OFF TEST PASSED: pwr_up stayed asserted without S");
+else
+    $display("STEP-OFF TEST FAILED: pwr_up deasserted WITHOUT S");
+
+
+// ============================================================
+// TEST — Step-Off + 'S' Command SHOULD Power Down
+// ============================================================
+send_byte(8'h53);   // send 'S'
+repeat (5000) @(posedge clk);
+
+if (iDUT.pwr_up === 0)
+    $display("STEP-OFF + S TEST PASSED: pwr_up deasserted");
+else
+    $display("STEP-OFF + S TEST FAILED: pwr_up stayed asserted");
+
+
+// ============================================================
+// END TESTBENCH
+// ============================================================
+$stop();
 end
+
 
 always
   #10 clk = ~clk;
